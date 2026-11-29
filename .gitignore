@@ -1,0 +1,10 @@
+/target/
+
+# Internal project plans, source notes, measurements and agent instructions
+/wiki/
+/raw/
+/AGENTS.md
+
+# Local machine and test artifacts
+.DS_Store
+__pycache__/

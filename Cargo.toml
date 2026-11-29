@@ -1,0 +1,4 @@
+[workspace]
+members = ["crates/wttrim-core", "crates/wttrim-cli"]
+default-members = ["crates/wttrim-cli"]
+resolver = "3"

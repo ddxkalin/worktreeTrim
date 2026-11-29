@@ -1,0 +1,122 @@
+"""PTY test: cancel, then partially execute a frozen stop preview. Windows needs pywinpty."""
+
+from contextlib import ExitStack
+import os
+from pathlib import Path
+import queue
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+from platform_inventory import LISTENER
+
+
+def start_terminal(binary, main, cleanup):
+    args = [str(binary), "--repo", str(main)]
+    if os.name == "nt":
+        import ctypes
+        from winpty import PtyProcess
+
+        if ctypes.windll.shell32.IsUserAnAdmin():
+            raise RuntimeError("Run the stop fixture from a non-elevated terminal")
+        terminal = PtyProcess.spawn(args, dimensions=(40, 160))
+        cleanup.callback(terminal.close, force=True)
+        read = lambda: terminal.read(65536).encode()
+        write = terminal.write
+    else:
+        import fcntl
+        import pty
+        import struct
+        import termios
+
+        pid, fd = pty.fork()
+        if not pid:
+            os.execv(binary, args)
+        cleanup.callback(os.waitpid, pid, 0)
+        cleanup.callback(os.close, fd)
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 160, 0, 0))
+        read = lambda: os.read(fd, 65536)
+        write = lambda text: os.write(fd, text.encode())
+
+    chunks = queue.Queue()
+
+    def drain():
+        try:
+            while True:
+                data = read()
+                if data:
+                    chunks.put(data)
+                elif os.name != "nt":
+                    break
+        except (OSError, EOFError):
+            pass
+        finally:
+            chunks.put(None)
+
+    threading.Thread(target=drain, daemon=True).start()
+    return write, chunks
+
+
+def screen_until(chunks, expected):
+    deadline = time.monotonic() + 8
+    output = b""
+    while time.monotonic() < deadline:
+        try:
+            chunk = chunks.get(timeout=max(0, deadline - time.monotonic()))
+        except queue.Empty:
+            break
+        if chunk is None:
+            break
+        output += chunk
+        # Ratatui can move the cursor instead of writing spaces.
+        plain = re.sub(rb"\x1b\[[0-9;?]*[a-zA-Z]", b"", output).replace(b" ", b"")
+        if expected in plain:
+            return
+    raise AssertionError((expected, output[-800:]))
+
+
+def check(binary):
+    with tempfile.TemporaryDirectory() as tmp, ExitStack() as cleanup:
+        base = Path(tmp).resolve()
+        main, other = base / "a-main", base / "b-other"
+        subprocess.run(["git", "init", "-q", main], check=True)
+        git = ["git", "-C", main, "-c", "user.name=Fixture", "-c", "user.email=f@example.invalid"]
+        subprocess.run([*git, "commit", "--allow-empty", "-qm", "fixture"], check=True)
+        subprocess.run([*git, "worktree", "add", "-q", "--detach", other], check=True)
+        listeners = []
+        for cwd in (main, main, other):
+            proc = cleanup.enter_context(subprocess.Popen(
+                [sys.executable, "-c", LISTENER], cwd=cwd, stdout=subprocess.PIPE
+            ))
+            cleanup.callback(proc.terminate)
+            listeners.append((proc, int(proc.stdout.readline())))
+
+        write, chunks = start_terminal(binary, main, cleanup)
+        screen_until(chunks, b"a-main")
+        write("\rj js")  # expand, mark first, select second; preview marks only
+        screen_until(chunks, b"Reviewstoptargets")
+        write("n")
+        screen_until(chunks, b"worktreeTrim")
+        for proc, port in listeners:
+            assert proc.poll() is None
+            socket.create_connection(("127.0.0.1", port), 1).close()
+        write(" s")  # include second listener in the frozen plan
+        screen_until(chunks, b"Reviewstoptargets")
+        departed, _ = listeners[1]
+        departed.terminate()
+        departed.wait(timeout=3)
+        write("y")
+        screen_until(chunks, b"skipped/failed")
+        code = listeners[0][0].wait(timeout=3)
+        assert code == 1 if os.name == "nt" else code < 0, code
+        socket.create_connection(("127.0.0.1", listeners[2][1]), 1).close()
+        write("\rq")
+        print("Cancel preserved all listeners; confirm stopped only the selected live listener.")
+
+
+if __name__ == "__main__":
+    check(Path(sys.argv[1]).resolve(strict=True))

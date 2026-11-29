@@ -1,0 +1,52 @@
+name: Windows standard-user validation
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and package Windows x64
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add --toolchain stable x86_64-pc-windows-gnu
+          $env:PATH = "C:\msys64\mingw64\bin;$env:PATH"
+          cargo +stable build --release --locked --target x86_64-pc-windows-gnu
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tools/package_release.py target/x86_64-pc-windows-gnu/release/wttrim.exe x86_64-pc-windows-gnu
+      - name: Validate packaged binary without administrator privileges
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:PUBLIC 'wttrim-validation'
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          Copy-Item tests,tools,target/dist -Destination $dir -Recurse
+          python -m venv "$dir\venv"
+          & "$dir\venv\Scripts\python.exe" -m pip install psutil pywinpty
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+          $username = 'wttrim-test'
+          $secret = ConvertTo-SecureString ("Wt!" + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
+          New-LocalUser -Name $username -Password $secret | Out-Null
+          $credentials = [pscredential]::new("$env:COMPUTERNAME\$username", $secret)
+          $archive = (Get-ChildItem "$dir\dist\*.zip" -File).FullName
+          $argsList = "-X utf8 -u `"$dir\tools\validate_windows.py`" `"$archive`""
+          $proc = Start-Process "$dir\venv\Scripts\python.exe" -ArgumentList $argsList `
+            -Credential $credentials -LoadUserProfile -WorkingDirectory $dir -Wait -PassThru `
+            -RedirectStandardOutput "$dir\stdout.log" -RedirectStandardError "$dir\stderr.log"
+          Get-Content "$dir\stdout.log", "$dir\stderr.log"
+          exit $proc.ExitCode
