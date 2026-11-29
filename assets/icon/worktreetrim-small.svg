@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- 16 and 32 px variant of option D: same silhouette, no graph detail,
+       a solid cut gap instead of the dashed line, and a fuller tile. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1D4A50"/>
+      <stop offset="1" stop-color="#0E2427"/>
+    </linearGradient>
+    <clipPath id="keep"><polygon points="0,0 1024,0 1024,140 330,800 0,800"/></clipPath>
+    <clipPath id="cut"><polygon points="1024,250 1024,820 440,820"/></clipPath>
+  </defs>
+  <rect x="40" y="40" width="944" height="944" rx="200" fill="url(#bg)"/>
+  <circle cx="490" cy="440" r="320" fill="#6FCB8C" clip-path="url(#keep)"/>
+  <g transform="translate(90 70)" opacity=".45">
+    <circle cx="490" cy="440" r="320" fill="#6FCB8C" clip-path="url(#cut)"/>
+  </g>
+  <path d="M490 720 V900" stroke="#E3ECEA" stroke-width="96" stroke-linecap="round"/>
+</svg>

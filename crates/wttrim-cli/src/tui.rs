@@ -195,7 +195,7 @@ fn interact(
             if Some(target) != selected.as_ref() {
                 lookup = None;
             } else if let Ok(result) = reply.try_recv() {
-                command = Some(result.unwrap_or_else(|e| format!("Port data unavailable: {e}")));
+                command = Some(result.unwrap_or_else(|e| format!("Lookup unavailable: {e}")));
                 lookup = None;
                 redraw = true;
             }
@@ -222,7 +222,11 @@ fn interact(
                             command.as_deref().unwrap_or("Enter: inspect command")
                         );
                     }
-                    format!("Worktree: {:?}", key.root)
+                    format!(
+                        "Worktree: {:?}\n{}",
+                        key.root,
+                        command.as_deref().unwrap_or("d: inspect Docker memory")
+                    )
                 },
             );
             terminal.draw(|f| {
@@ -237,7 +241,7 @@ fn interact(
                 f.render_stateful_widget(view, body, &mut state);
                 let title = selected.as_ref().map_or("Evidence".into(), |key| format!(" Git: {} ",inventory.branches[&key.root]));
                 f.render_widget(Paragraph::new(detail).wrap(Wrap { trim: false }).block(Block::bordered().title(title)), details);
-                f.render_widget(Paragraph::new(format!("↑↓ move  Enter inspect  p ports  a {}  Space mark  s stop ({})  q quit\nUnknown ownership · working directory unavailable: {} (machine-wide)",
+                f.render_widget(Paragraph::new(format!("↑↓ move  Enter inspect  p ports  d Docker  a {}  Space mark  s stop ({})  q quit\nUnknown ownership · working directory unavailable: {} (machine-wide)",
                     if show_all { "hide empty" } else { "show all" }, marked.len(), inventory.unavailable_cwd)), footer);
             })?;
             redraw = false;
@@ -286,6 +290,42 @@ fn interact(
                             stop_screen(terminal, "Stop results", &results, false)?;
                         }
                     }
+                }
+            }
+            KeyCode::Char('d') if lookup.is_none() => {
+                if let Some(key) = &selected {
+                    let root = key.root.clone();
+                    let repos = repos.to_vec();
+                    let (tx, rx) = mpsc::channel();
+                    std::thread::spawn(move || {
+                        let result = (|| {
+                            let inventory = wttrim_core::snapshot(&repos)?;
+                            let rows = wttrim_core::resources::Docker::local()?
+                                .running(&inventory, true)?;
+                            let services: Vec<_> = rows
+                                .iter()
+                                .filter(|c| c.root.as_ref() == Some(&root))
+                                .map(|c| {
+                                    format!(
+                                        "{}: {}",
+                                        c.name,
+                                        c.memory.map_or_else(
+                                            || "unavailable".into(),
+                                            |n| format!("{:.1} MiB", n as f64 / 1048576.0)
+                                        )
+                                    )
+                                })
+                                .collect();
+                            Ok(if services.is_empty() {
+                                "No attributed running containers".into()
+                            } else {
+                                format!("Docker memory: {}", services.join(" · "))
+                            })
+                        })();
+                        let _ = tx.send(result);
+                    });
+                    lookup = Some((key.clone(), rx));
+                    command = Some("Reading Compose labels and Docker memory…".into());
                 }
             }
             KeyCode::Char('p') if lookup.is_none() => {

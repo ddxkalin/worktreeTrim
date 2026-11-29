@@ -1,4 +1,9 @@
 [workspace]
-members = ["crates/wttrim-core", "crates/wttrim-cli"]
+members = ["crates/wttrim-core", "crates/wttrim-cli", "crates/wttrim-desktop"]
 default-members = ["crates/wttrim-cli"]
 resolver = "3"
+
+# GPUI's zed-async-tar still requests xattr 0.2, which no longer builds
+# against libc on Linux. Its only call is xattr::set.
+[patch.crates-io]
+xattr = { path = "compat/xattr" }

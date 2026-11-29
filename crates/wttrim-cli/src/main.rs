@@ -1,5 +1,6 @@
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
+mod resources;
 mod tui;
 
 #[derive(Parser)]
@@ -17,6 +18,25 @@ enum Action {
     List,
     /// Find observed worktree processes listening on a TCP port.
     Port { port: u16 },
+    /// Inspect Compose-attributed containers and their reported memory.
+    Containers {
+        /// Preview stopping this exact container ID or unique prefix.
+        #[arg(long)]
+        stop: Option<String>,
+    },
+    /// Compare process and container memory against this repo's saved snapshot.
+    Changes {
+        /// Replace the baseline after displaying the comparison.
+        #[arg(long)]
+        save: bool,
+    },
+    /// Estimate checkout disk usage and review removal of a linked checkout.
+    Remove {
+        path: PathBuf,
+        /// Ask for interactive confirmation after all checks pass.
+        #[arg(long)]
+        apply: bool,
+    },
 }
 
 fn main() -> std::io::Result<()> {
@@ -25,6 +45,12 @@ fn main() -> std::io::Result<()> {
         return tui::run(cli.repos);
     }
     let inventory = wttrim_core::snapshot(&cli.repos)?;
+    if let Some(
+        action @ (Action::Containers { .. } | Action::Changes { .. } | Action::Remove { .. }),
+    ) = &cli.command
+    {
+        return resources::run(action, &cli.repos, &inventory);
+    }
     if let Some(Action::Port { port }) = cli.command {
         let sockets = wttrim_core::listening_ports()?;
         let mut found = false;

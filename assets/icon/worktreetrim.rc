@@ -1,0 +1,2 @@
+// Embedded by crates/wttrim-desktop/build.rs for Windows targets.
+1 ICON "worktreetrim.ico"

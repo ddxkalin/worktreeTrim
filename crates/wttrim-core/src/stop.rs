@@ -76,6 +76,28 @@ fn creation_time(pid: Pid) -> io::Result<u64> {
     Ok((u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime))
 }
 
+/// Name-based protection used by stop validation, exposed so interfaces can
+/// explain why a row cannot be marked. Validation additionally protects
+/// Gradle daemons by command line.
+pub fn protection(name: &str) -> Option<&'static str> {
+    let name = name.to_ascii_lowercase();
+    let name = name.strip_suffix(".exe").unwrap_or(&name);
+    match name {
+        "zsh" | "bash" | "fish" | "sh" | "pwsh" | "powershell" | "cmd" => {
+            Some("Shell. Stopping it would close a terminal session, so it is protected.")
+        }
+        "code" | "opencode" | "wttrim" => Some("Editor or agent process. Protected."),
+        _ if name.contains("code helper") => Some("Editor or agent process. Protected."),
+        "adb" | "dtservicehub" | "tmux" | "ssh-agent" | "docker" | "dockerd" => {
+            Some("Shared service that other checkouts may depend on. Protected.")
+        }
+        _ if name.contains("daemon") => {
+            Some("Shared service that other checkouts may depend on. Protected.")
+        }
+        _ => None,
+    }
+}
+
 fn check(target: &Target) -> io::Result<()> {
     let mut system = System::new().map_err(|e| io::Error::other(format!("{e:?}")))?;
     system.refresh_processes_specifics(
@@ -139,28 +161,7 @@ fn check(target: &Target) -> io::Result<()> {
     {
         return Err(denied("no longer a direct working-directory match"));
     }
-    let name = target.name.to_ascii_lowercase();
-    let name = name.strip_suffix(".exe").unwrap_or(&name);
-    if matches!(
-        name,
-        "adb"
-            | "dtservicehub"
-            | "tmux"
-            | "ssh-agent"
-            | "docker"
-            | "dockerd"
-            | "code"
-            | "zsh"
-            | "bash"
-            | "fish"
-            | "sh"
-            | "pwsh"
-            | "powershell"
-            | "cmd"
-            | "opencode"
-            | "wttrim"
-    ) || name.contains("code helper")
-        || name.contains("daemon")
+    if protection(&target.name).is_some()
         || p.cmd()
             .iter()
             .any(|arg| arg.to_string_lossy().contains("org.gradle.launcher.daemon"))
@@ -291,6 +292,7 @@ mod tests {
         let mut inventory = Inventory {
             groups: [(t.root.clone(), vec![row])].into(),
             branches: Default::default(),
+            mains: Default::default(),
             unavailable_cwd: 0,
         };
         assert!(!t.direct_match(&inventory));
@@ -338,6 +340,18 @@ impl StopPlan {
                 )
             })
             .collect()
+    }
+
+    /// One entry per deduplicated target: `None` when eligible, otherwise the skip reason.
+    pub fn statuses(&self) -> Vec<(u32, Option<String>)> {
+        self.entries
+            .iter()
+            .map(|(t, r)| (t.pid, r.as_ref().err().map(|e| e.to_string())))
+            .collect()
+    }
+
+    pub fn has_eligible_target(&self) -> bool {
+        self.entries.iter().any(|(_, result)| result.is_ok())
     }
 
     pub fn execute(self, repos: &[PathBuf]) -> Vec<String> {

@@ -3,6 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+pub mod resources;
 pub mod stop;
 
 #[derive(Debug)]
@@ -69,6 +70,8 @@ fn owner<'a>(cwd: &Path, roots: &'a [PathBuf]) -> Option<&'a PathBuf> {
 pub struct Inventory {
     pub groups: BTreeMap<PathBuf, Vec<ProcessRow>>,
     pub branches: BTreeMap<PathBuf, String>,
+    /// Each worktree root mapped to its repository's main worktree.
+    pub mains: BTreeMap<PathBuf, PathBuf>,
     /// Visible processes for which the OS supplied no usable directory.
     pub unavailable_cwd: usize,
 }
@@ -81,41 +84,86 @@ pub struct Sampler {
     system: System,
     roots: Vec<PathBuf>,
     branches: BTreeMap<PathBuf, String>,
+    mains: BTreeMap<PathBuf, PathBuf>,
     previous: HashMap<(u32, u64), (PathBuf, PathBuf)>,
 }
 
 impl Sampler {
     pub fn new(repos: &[PathBuf]) -> io::Result<Self> {
+        let (sampler, mut errors) = Self::build(repos);
+        match errors.pop() {
+            Some(e) => Err(e),
+            None => sampler,
+        }
+    }
+
+    /// Like `new`, but skips repositories Git cannot read and reports them.
+    /// Used when watching many discovered repositories.
+    pub fn watch(repos: &[PathBuf]) -> io::Result<(Self, Vec<io::Error>)> {
+        let (sampler, errors) = Self::build(repos);
+        Ok((sampler?, errors))
+    }
+
+    fn build(repos: &[PathBuf]) -> (io::Result<Self>, Vec<io::Error>) {
         let mut roots = Vec::new();
         let mut branches = BTreeMap::new();
+        let mut mains = BTreeMap::new();
+        let mut errors = Vec::new();
         for repo in repos {
-            let output = Command::new("git")
+            let output = match Command::new("git")
                 .arg("-C")
                 .arg(repo)
                 .args(["worktree", "list", "--porcelain", "-z"])
-                .output()?;
+                .output()
+            {
+                Ok(o) => o,
+                Err(e) => {
+                    errors.push(e);
+                    continue;
+                }
+            };
             if !output.status.success() {
-                return Err(io::Error::other(format!(
+                errors.push(io::Error::other(format!(
                     "{}: {}",
                     repo.display(),
                     String::from_utf8_lossy(&output.stderr).trim()
                 )));
+                continue;
             }
-            for (root, branch) in worktree_paths(&output.stdout)? {
-                branches.insert(root.clone(), branch);
-                roots.push(root);
+            match worktree_paths(&output.stdout) {
+                Ok(list) => {
+                    let main = list.first().map(|(r, _)| r.clone());
+                    for (root, branch) in list {
+                        if let Some(main) = &main {
+                            mains.insert(root.clone(), main.clone());
+                        }
+                        branches.insert(root.clone(), branch);
+                        roots.push(root);
+                    }
+                }
+                Err(e) => errors.push(e),
             }
         }
         roots.sort();
         roots.dedup();
         roots.sort_by_key(|root| std::cmp::Reverse(root.components().count()));
-        let system = System::new().map_err(|e| io::Error::other(format!("{e:?}")))?;
-        Ok(Self {
-            roots,
-            system,
-            branches,
-            previous: HashMap::new(),
-        })
+        let system = System::new().map_err(|e| io::Error::other(format!("{e:?}")));
+        (
+            system.map(|system| Self {
+                roots,
+                system,
+                branches,
+                mains,
+                previous: HashMap::new(),
+            }),
+            errors,
+        )
+    }
+
+    /// Total and used physical memory in bytes.
+    pub fn machine_memory(&mut self) -> (u64, u64) {
+        self.system.refresh_memory();
+        (self.system.total_memory(), self.system.used_memory())
     }
 
     pub fn sample(&mut self) -> Inventory {
@@ -186,9 +234,55 @@ impl Sampler {
         Inventory {
             groups,
             branches: self.branches.clone(),
+            mains: self.mains.clone(),
             unavailable_cwd,
         }
     }
+}
+
+/// Git repositories at or below the chosen locations, at most `depth` folders
+/// deep. Symlinks are not followed, hidden and dependency folders are skipped,
+/// and the walk does not descend into a repository once found. Linked
+/// worktrees (a `.git` file) are included; the sampler deduplicates them
+/// through their repository's worktree list.
+pub fn discover_repositories(
+    locations: &[PathBuf],
+    depth: usize,
+    excluded: &[PathBuf],
+) -> Vec<PathBuf> {
+    let skip = |p: &Path| excluded.iter().any(|x| p.starts_with(x));
+    let mut found = BTreeSet::new();
+    for location in locations {
+        let mut stack = vec![(location.clone(), 0usize)];
+        while let Some((dir, d)) = stack.pop() {
+            if skip(&dir) {
+                continue;
+            }
+            if dir.join(".git").exists() {
+                found.insert(dir);
+                continue;
+            }
+            if d >= depth {
+                continue;
+            }
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                if name.starts_with('.')
+                    || matches!(name.as_ref(), "node_modules" | "target" | "Library")
+                {
+                    continue;
+                }
+                if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                    stack.push((entry.path(), d + 1));
+                }
+            }
+        }
+    }
+    found.into_iter().collect()
 }
 
 /// A single observation; callers request it explicitly rather than polling sockets.
@@ -222,6 +316,52 @@ pub fn listening_ports() -> io::Result<HashMap<(u32, u64), BTreeSet<u16>>> {
         .collect())
 }
 
+/// True for `NAME=value` arguments. When a process rewrites its title, some
+/// platforms expose the environment block after the arguments; wttrim never
+/// displays environment variables, so the command line ends there.
+fn looks_like_env(arg: &str) -> bool {
+    arg.split_once('=').is_some_and(|(key, _)| {
+        key.starts_with(|c: char| c.is_ascii_uppercase())
+            && key
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+    })
+}
+
+fn visible_args(cmd: &[std::ffi::OsString]) -> impl Iterator<Item = std::borrow::Cow<'_, str>> {
+    cmd.iter()
+        .map(|s| s.to_string_lossy())
+        .enumerate()
+        .take_while(|(i, a)| *i == 0 || !looks_like_env(a))
+        .map(|(_, a)| a)
+}
+
+/// Command lines for several identities in one process-table read.
+pub fn command_lines(ids: &[(u32, u64)]) -> io::Result<HashMap<(u32, u64), String>> {
+    let mut system = System::new().map_err(|e| io::Error::other(format!("{e:?}")))?;
+    let pids: Vec<_> = ids
+        .iter()
+        .map(|(pid, _)| sysinfo::Pid::from_u32(*pid))
+        .collect();
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&pids),
+        true,
+        ProcessRefreshKind::nothing()
+            .without_tasks()
+            .with_cmd(UpdateKind::Always),
+    );
+    Ok(ids
+        .iter()
+        .filter_map(|&(pid, start)| {
+            let p = system.process(sysinfo::Pid::from_u32(pid))?;
+            (p.start_time() == start && !p.cmd().is_empty()).then(|| {
+                let cmd = visible_args(p.cmd()).collect::<Vec<_>>().join(" ");
+                ((pid, start), cmd)
+            })
+        })
+        .collect())
+}
+
 pub fn command_line(pid: u32, start: u64) -> io::Result<Option<String>> {
     let mut system = System::new().map_err(|e| io::Error::other(format!("{e:?}")))?;
     let pid = sysinfo::Pid::from_u32(pid);
@@ -236,8 +376,7 @@ pub fn command_line(pid: u32, start: u64) -> io::Result<Option<String>> {
         .process(pid)
         .filter(|p| p.start_time() == start && !p.cmd().is_empty())
         .map(|p| {
-            p.cmd()
-                .iter()
+            visible_args(p.cmd())
                 .map(|s| format!("{s:?}"))
                 .collect::<Vec<_>>()
                 .join(" ")
@@ -247,6 +386,78 @@ pub fn command_line(pid: u32, start: u64) -> io::Result<Option<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn command_lines_stop_at_environment_assignments() {
+        let cmd: Vec<std::ffi::OsString> = ["npm start", "--port", "8081", "NVM_INC=/x", "PATH=/y"]
+            .map(Into::into)
+            .into();
+        assert_eq!(
+            visible_args(&cmd).collect::<Vec<_>>(),
+            ["npm start", "--port", "8081"]
+        );
+        let cmd: Vec<std::ffi::OsString> = ["env", "--opt=a"].map(Into::into).into();
+        assert_eq!(visible_args(&cmd).count(), 2);
+    }
+
+    #[test]
+    fn discovery_respects_depth_exclusions_and_repository_boundaries() -> io::Result<()> {
+        let base = std::env::temp_dir()
+            .canonicalize()?
+            .join(format!("wttrim-discover-{}", std::process::id()));
+        for dir in [
+            "a/.git",
+            "a/nested/.git",
+            "group/b/.git",
+            "group/deep/x/c/.git",
+            "skip/d/.git",
+            ".hidden/e/.git",
+        ] {
+            std::fs::create_dir_all(base.join(dir))?;
+        }
+        let found = discover_repositories(&[base.clone()], 2, &[base.join("skip")]);
+        std::fs::remove_dir_all(&base)?;
+        assert_eq!(found, [base.join("a"), base.join("group/b")]);
+        Ok(())
+    }
+
+    #[test]
+    fn watch_skips_unreadable_repositories_and_maps_worktrees_to_their_main() -> io::Result<()> {
+        let base = std::env::temp_dir()
+            .canonicalize()?
+            .join(format!("wttrim-watch-{}", std::process::id()));
+        let main = base.join("alpha");
+        std::fs::create_dir_all(&main)?;
+        let git = |args: &[&str]| {
+            Command::new("git")
+                .arg("-C")
+                .arg(&main)
+                .args(["-c", "user.name=F", "-c", "user.email=f@example.invalid"])
+                .args(args)
+                .status()
+        };
+        assert!(git(&["init", "-q"])?.success());
+        assert!(git(&["commit", "-q", "--allow-empty", "-m", "base"])?.success());
+        let linked = base.join("alpha-feature");
+        assert!(
+            git(&[
+                "worktree",
+                "add",
+                "-q",
+                "--detach",
+                linked.to_str().unwrap()
+            ])?
+            .success()
+        );
+        let (mut sampler, errors) = Sampler::watch(&[main.clone(), base.join("missing")])?;
+        let inv = sampler.sample();
+        std::fs::remove_dir_all(&base)?;
+        assert_eq!(errors.len(), 1);
+        assert_eq!(inv.mains.get(&linked), Some(&main));
+        assert_eq!(inv.mains.get(&main), Some(&main));
+        assert!(Sampler::new(&[base.join("missing")]).is_err());
+        Ok(())
+    }
 
     #[test]
     fn parse_paths_and_skip_bare_entries() {

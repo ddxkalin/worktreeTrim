@@ -22,6 +22,31 @@ cargo test --workspace
 
 Repeat `--repo` for unrelated projects. Worktree headings include idle checkouts. Processes are shown only when their reported current directory is inside a listed checkout. A missing process is not proof that the checkout has no running jobs.
 
+### Containers, changes and checkout disk
+
+**Desktop:** build and launch the native monitor with `cargo run --locked -p wttrim-desktop -- /path/to/repo`.
+On macOS, `cargo build --locked --release -p wttrim-desktop` followed by
+`python3 tools/package_desktop.py target/release/wttrim-desktop` produces `target/dist/worktreeTrim.app`.
+Use **Open repo** to switch projects, the arrow keys to select a checkout, and **Refresh** to sample again.
+The checkout and branch stay visible above the scrollable workload list. **Since last look** uses the same
+saved baseline as the CLI. **Enter Trim** exposes single-target review and cancellation; removing a
+checkout also requires typing `remove`. Desktop builds are separate from the default terminal build. The app icon lives in `assets/icon/`; regenerate the platform files with `python3 tools/render_icon.py` after editing the SVGs. Settings (⌘,) choose which repositories or parent folders to watch.
+
+```sh
+wttrim containers --repo /path/to/repo             # Compose services and Docker memory by checkout
+wttrim containers --stop <12-character-id>        # preview; type the requested phrase to stop one
+wttrim changes --save                             # save or replace this repository's baseline
+wttrim changes                                    # compare without overwriting it
+wttrim remove /path/to/linked-checkout            # estimate logical disk size and show blockers
+wttrim remove /path/to/linked-checkout --apply    # prompt, recheck, then use git worktree remove
+```
+
+Press **`d`** in the TUI to sample Docker memory for the selected checkout. These resource commands use the Docker CLI with a local engine socket or named pipe. The regular monitor does not need Docker. Unlabeled containers are not attributed by name. Container memory is the Docker stats reading, not a guarantee of RAM freed on the host. A stop keeps the container, images and volumes.
+
+`changes` stores an explicit baseline under the repository's common Git directory (not in tracked files), containing process/container identities, names and memory readings. It does not record commands or environment variables.
+
+Run removal from outside the target. Disk estimates count regular file sizes, not allocated or uniquely reclaimable blocks. The preview includes ignored `node_modules/` and `target/` directories; other ignored data, uncommitted/untracked files, observed processes, running associated containers or overlapping bind mounts block removal. The upstream check uses the local remote-tracking ref, not a network fetch. The branch is preserved. Docker inspection failure aborts the resource operation rather than treating missing evidence as an empty inventory.
+
 The unknown-ownership count covers visible processes whose working directory is missing or unusable. It is machine-wide within the current process namespace, not a count for any one checkout.
 
 To repeat the platform inventory, run `cargo build --locked` and then `python3 tests/platform_inventory.py target/debug/wttrim` as a normal user. On Windows, use `py -3 tests/platform_inventory.py target/debug/wttrim.exe` from a non-elevated terminal. The fixture creates temporary checkouts and verifies two identical listeners are grouped correctly while an unrelated listener is excluded.

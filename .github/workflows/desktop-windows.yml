@@ -1,0 +1,22 @@
+name: Windows desktop and Docker resource checks
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: cargo build --locked --release -p wttrim-desktop -p wttrim
+      - run: python tools/package_desktop.py target/release/wttrim-desktop.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows-x64
+          path: target/dist/wttrim-desktop-*-windows.zip
+      - run: python -m pip install pywinpty
+      - run: docker pull mcr.microsoft.com/windows/servercore:ltsc2025
+      - run: python tests/checkout_resources.py target/release/wttrim.exe

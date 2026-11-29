@@ -1,0 +1,13 @@
+[package]
+name = "wttrim-desktop"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+gpui = { version = "=0.2.2", features = ["runtime_shaders"] }
+wttrim-core = { path = "../wttrim-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[build-dependencies]
+embed-resource = "3"

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=worktreeTrim
+Comment=See what each Git worktree is running, and trim it
+Exec=wttrim-desktop
+Icon=worktreetrim
+Categories=Development;Utility;
+Terminal=false
