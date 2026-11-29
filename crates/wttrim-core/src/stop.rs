@@ -58,13 +58,35 @@ fn check(target: &Target) -> io::Result<()> {
     let pid = Pid::from_u32(target.pid);
     let mut ancestor = Some(Pid::from_u32(std::process::id()));
     let mut seen = HashSet::new();
+    #[cfg(windows)]
+    let mut oldest_known_start = None;
     while let Some(id) = ancestor {
         if id == pid || !seen.insert(id) || target.pid <= 1 {
             return Err(denied("protected monitor, ancestor or system process"));
         }
-        let process = system
-            .process(id)
-            .ok_or_else(|| denied("monitor ancestry unavailable"))?;
+        let Some(process) = system.process(id) else {
+            // Windows retains the creator PID after the creator exits.
+            // A target born strictly later than the oldest verified ancestor
+            // cannot be its parent or any earlier ancestor. Fail closed on
+            // equal (second-resolution) timestamps or missing evidence.
+            #[cfg(windows)]
+            if oldest_known_start.is_some_and(|start| start != 0 && target.start > start) {
+                break;
+            }
+            return Err(denied("monitor ancestry unavailable"));
+        };
+        #[cfg(windows)]
+        {
+            let start = process.start_time();
+            if oldest_known_start.is_some_and(|child_start| start > child_start) {
+                // Recycled creator PID: stop at the last verified generation.
+                if oldest_known_start.is_some_and(|s| s != 0 && target.start > s) {
+                    break;
+                }
+                return Err(denied("monitor ancestry unavailable"));
+            }
+            oldest_known_start = Some(start);
+        }
         ancestor = process.parent();
         if ancestor == Some(Pid::from_u32(0)) {
             break;
