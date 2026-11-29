@@ -12,7 +12,7 @@ import tempfile
 import threading
 import time
 
-from platform_inventory import LISTENER
+from platform_inventory import LISTENER, LISTENER_PYTHON
 
 
 def start_terminal(binary, main, cleanup):
@@ -90,7 +90,7 @@ def check(binary):
         listeners = []
         for cwd in (main, main, other):
             proc = cleanup.enter_context(subprocess.Popen(
-                [sys.executable, "-c", LISTENER], cwd=cwd, stdout=subprocess.PIPE
+                [LISTENER_PYTHON, "-c", LISTENER], cwd=cwd, stdout=subprocess.PIPE
             ))
             cleanup.callback(proc.terminate)
             listeners.append((proc, int(proc.stdout.readline())))
@@ -106,12 +106,14 @@ def check(binary):
             socket.create_connection(("127.0.0.1", port), 1).close()
         write(" s")  # include second listener in the frozen plan
         screen_until(chunks, b"Reviewstoptargets")
-        departed, _ = listeners[1]
+        # Sibling rows are sorted by PID; Windows PIDs need not increase
+        # with launch order.
+        (remaining, _), (departed, _) = sorted(listeners[:2], key=lambda pair: pair[0].pid)
         departed.terminate()
         departed.wait(timeout=3)
         write("y")
         screen_until(chunks, b"skipped/failed")
-        code = listeners[0][0].wait(timeout=3)
+        code = remaining.wait(timeout=3)
         assert code == 1 if os.name == "nt" else code < 0, code
         socket.create_connection(("127.0.0.1", listeners[2][1]), 1).close()
         write("\rq")

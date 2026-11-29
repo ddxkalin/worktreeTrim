@@ -20,6 +20,9 @@ with socket.socket() as server:
     time.sleep(60)
 """
 
+# A Windows venv python.exe launches a second interpreter. Spawn the base
+# interpreter for these stdlib-only listeners so Popen.pid owns the socket.
+LISTENER_PYTHON = getattr(sys, "_base_executable", sys.executable)
 
 def check(binary):
     elevated = (
@@ -41,7 +44,7 @@ def check(binary):
         ports = {}
         for cwd in (main, linked, base):
             child = children.enter_context(subprocess.Popen(
-                [sys.executable, "-c", LISTENER], cwd=cwd, stdout=subprocess.PIPE
+                [LISTENER_PYTHON, "-c", LISTENER], cwd=cwd, stdout=subprocess.PIPE
             ))
             children.callback(child.terminate)
             port = int(child.stdout.readline())
