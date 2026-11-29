@@ -88,6 +88,8 @@ fn check(target: &Target) -> io::Result<()> {
     let mut seen = HashSet::new();
     #[cfg(windows)]
     let target_created = creation_time(pid)?;
+    #[cfg(windows)]
+    let mut child_created = u64::MAX;
     while let Some(id) = ancestor {
         if id == pid || !seen.insert(id) || target.pid <= 1 {
             return Err(denied("protected monitor, ancestor or system process"));
@@ -96,8 +98,15 @@ fn check(target: &Target) -> io::Result<()> {
         // live ancestor predates the target, the target cannot be any earlier
         // ancestor. Use FILETIME, not sysinfo's whole-second start time.
         #[cfg(windows)]
-        if creation_time(id)? < target_created {
-            break;
+        {
+            let created = creation_time(id)?;
+            if created > child_created {
+                return Err(denied("monitor ancestor PID was reused"));
+            }
+            if created < target_created {
+                break;
+            }
+            child_created = created;
         }
         let process = system
             .process(id)

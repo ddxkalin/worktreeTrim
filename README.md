@@ -10,7 +10,7 @@ Press `p` on a process to look up visible listening TCP ports. To find the check
 
 Press `s` on a process to preview a stop. To review several together, mark individual rows with Space, then press `s`. When marks exist, only the marked rows enter the preview. Review each PID, CWD and worktree; `y` confirms, `Esc` or `n` cancels. Neither descendants nor entire checkouts are selected automatically.
 
-macOS and Linux request shutdown with SIGTERM. Windows uses forceful `TerminateProcess` (compile-checked only). Linux uses a pidfd and Windows a process handle bound at preview; macOS checks identity and CWD immediately before signaling the numeric PID, so the check and signal are not atomic. The monitor skips historical matches, its own ancestry, and recognized shells, editors and shared services. A CWD match alone cannot prove that other projects do not use a process. Results distinguish a failed request from one sent successfully, with a status check after 350 ms.
+macOS and Linux request shutdown with SIGTERM. Windows uses forceful `TerminateProcess` (tested under a standard user on Windows Server 2025 x64). Linux uses a pidfd and Windows a process handle bound at preview; macOS checks identity and CWD immediately before signaling the numeric PID, so the check and signal are not atomic. The monitor skips historical matches, its own ancestry, and recognized shells, editors and shared services. A CWD match alone cannot prove that other projects do not use a process. Results distinguish a failed request from one sent successfully, with a status check after 350 ms.
 
 With stable Rust and Git on your PATH, run from this repository:
 
