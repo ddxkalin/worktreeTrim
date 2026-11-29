@@ -383,7 +383,6 @@ impl Render for Monitor {
                 .child(self.machine_band(&t).flex_shrink_0())
                 .child(self.resources(&t, cx).flex_shrink_0())
                 .child(self.panes(&t, cx).flex_shrink_0())
-                .child(self.footer(&t).flex_shrink_0())
                 .into_any_element()
         };
         let overlay = if self.review.is_some() {
@@ -409,6 +408,15 @@ impl Render for Monitor {
                 d.child(div().px(px(16.)).py(px(6.)).text_color(t.stale).child(n))
             })
             .child(content)
+            // Pinned below the scroll area so shortcuts stay visible.
+            .when(self.inv.is_some() && self.error.is_none(), |d| {
+                d.child(
+                    self.footer(&t)
+                        .flex_shrink_0()
+                        .border_t_1()
+                        .border_color(t.sink),
+                )
+            })
             .children(overlay)
     }
 }
@@ -705,7 +713,7 @@ impl Monitor {
     fn machine_band(&self, t: &Theme) -> Div {
         let (running, removed, _) = self.groups();
         let shown: Vec<PathBuf> = running.into_iter().chain(removed).collect();
-        let total_cpu: f32 = shown.iter().map(|r| self.cpu(r)).sum();
+        let total_cpu: f32 = shown.iter().map(|r| self.cpu(r)).sum::<f32>() + 0.0;
 
         // Stacked CPU columns, oldest left; first worktree at the bottom.
         let cols: Vec<Vec<(Hsla, f32)>> = (0..HISTORY)
@@ -812,7 +820,7 @@ impl Monitor {
             .filter_map(|id| self.find(*id).map(|x| x.1))
             .collect();
         let marked_mem: u64 = marked.iter().map(|p| p.memory_bytes).sum();
-        let marked_cpu: f32 = marked.iter().map(|p| cpu_now(self, p)).sum();
+        let marked_cpu: f32 = marked.iter().map(|p| cpu_now(self, p)).sum::<f32>() + 0.0;
         let marked_ports: BTreeSet<u16> = marked
             .iter()
             .filter_map(|p| self.ports.get(&(p.pid, p.start)))
@@ -1707,7 +1715,7 @@ impl Monitor {
                             mono(12.)
                                 .child(format!(
                                     "{:.1}%",
-                                    ps.iter().map(|p| cpu_now(self, p)).sum::<f32>()
+                                    (ps.iter().map(|p| cpu_now(self, p)).sum::<f32>() + 0.0)
                                 ))
                                 .into_any_element(),
                             mono(12.)
@@ -1945,7 +1953,7 @@ impl Monitor {
         let track = self.tracks.get(&id);
         let (avg, peak) = track.map_or((0., 0.), |t| {
             (
-                t.cpu.iter().sum::<f32>() / t.cpu.len().max(1) as f32,
+                t.cpu.iter().sum::<f32>() / t.cpu.len().max(1) as f32 + 0.0,
                 t.cpu.iter().copied().fold(0., f32::max),
             )
         });

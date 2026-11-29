@@ -399,7 +399,8 @@ impl Monitor {
         }
         for (root, rows) in &inv.groups {
             let h = self.wt_cpu.entry(root.clone()).or_default();
-            h.push_back(rows.iter().filter_map(|p| p.cpu).sum());
+            // `+ 0.0` turns the empty sum (-0.0) into 0.0 so it never prints "-0.0%".
+            h.push_back(rows.iter().filter_map(|p| p.cpu).sum::<f32>() + 0.0);
             if h.len() > HISTORY {
                 h.pop_front();
             }
@@ -686,11 +687,24 @@ fn main() {
             }
         })
         .detach();
-        let bounds = Bounds::centered(None, size(px(1360.), px(900.)), cx);
+        // Fit the visible screen: GPUI reports full display bounds, so leave
+        // room for the menu bar and Dock (or taskbar).
+        let screen = cx.primary_display().map(|d| d.bounds().size);
+        let fit = |want: f32, have: Option<Pixels>, margin: f32, min: f32| {
+            have.map_or(want, |h| (f32::from(h) - margin).clamp(min, want))
+        };
+        let bounds = Bounds::centered(
+            None,
+            size(
+                px(fit(1360., screen.map(|s| s.width), 80., 1080.)),
+                px(fit(900., screen.map(|s| s.height), 210., 600.)),
+            ),
+            cx,
+        );
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(1080.), px(640.))),
+                window_min_size: Some(size(px(1080.), px(600.))),
                 titlebar: Some(TitlebarOptions {
                     title: Some("worktreeTrim".into()),
                     ..Default::default()
