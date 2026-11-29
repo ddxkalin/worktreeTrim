@@ -75,7 +75,7 @@ def screen_until(chunks, expected):
         # Ratatui can move the cursor instead of writing spaces.
         plain = re.sub(rb"\x1b\[[0-9;?]*[a-zA-Z]", b"", output).replace(b" ", b"")
         if expected in plain:
-            return
+            return plain.decode("utf-8", errors="replace")
     raise AssertionError((expected, output[-800:]))
 
 
@@ -112,8 +112,11 @@ def check(binary):
         departed.terminate()
         departed.wait(timeout=3)
         write("y")
-        screen_until(chunks, b"skipped/failed")
-        code = remaining.wait(timeout=3)
+        result_screen = screen_until(chunks, b"skipped/failed")
+        try:
+            code = remaining.wait(timeout=3)
+        except subprocess.TimeoutExpired as error:
+            raise AssertionError(f"Live target {remaining.pid} remained; TUI: {result_screen}") from error
         assert code == 1 if os.name == "nt" else code < 0, code
         socket.create_connection(("127.0.0.1", listeners[2][1]), 1).close()
         write("\rq")
