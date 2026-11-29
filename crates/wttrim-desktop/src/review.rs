@@ -407,16 +407,17 @@ impl Monitor {
                             div()
                                 .text_color(t.live)
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .child(format!("Returns up to {}", mib(mem))),
+                                .child(format!(
+                                    "Returns up to {}{}.",
+                                    mib(mem),
+                                    if ports.is_empty() {
+                                        String::new()
+                                    } else {
+                                        format!(" and frees {}", ports_text(&ports))
+                                    }
+                                )),
                         )
-                        .child(format!(
-                            "{}. Shared memory pages mean the real figure can be lower.",
-                            if ports.is_empty() {
-                                String::new()
-                            } else {
-                                format!(" and frees {}", ports_text(&ports))
-                            }
-                        )),
+                        .child("Shared memory pages mean the real figure can be lower."),
                 );
             }
             (_, Kind::Container(c)) => {
@@ -429,7 +430,7 @@ impl Monitor {
                         .child(mono(12.).child(format!("{} · {}", c.name, c.id)))
                         .child(mono(12.).text_color(t.dim).child(format!(
                             "Checkout: {}",
-                            c.root.as_deref().map(|p| p.display().to_string()).unwrap_or_default()
+                            c.root.as_deref().map(view::home_path).unwrap_or_default()
                         ))),
                 );
                 body = body.child(div().child(format!(
@@ -440,7 +441,7 @@ impl Monitor {
             (_, Kind::Checkout(root)) => {
                 title = format!("Remove {}?", self.short(root));
                 body = body
-                    .child(item().child(mono(12.).child(root.display().to_string())))
+                    .child(item().child(mono(12.).child(view::home_path(root))))
                     .child(div().child("git worktree remove deletes this directory. The branch, Docker images and volumes remain. Never forced."))
                     .children(r.lines.iter().map(|l| {
                         div().text_color(if l.starts_with("Blocked") { t.stale } else { t.ink }).child(l.clone())

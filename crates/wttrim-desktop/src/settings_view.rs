@@ -7,12 +7,7 @@ use std::path::Path;
 /// Home as `~`, and long paths shortened from the front so the
 /// distinguishing end stays visible.
 fn show_path(p: &Path) -> String {
-    let text = match std::env::var_os("HOME").map(PathBuf::from) {
-        Some(home) if p.starts_with(&home) => {
-            format!("~/{}", p.strip_prefix(&home).unwrap_or(p).display())
-        }
-        _ => p.display().to_string(),
-    };
+    let text = crate::view::home_path(p);
     let chars: Vec<char> = text.chars().collect();
     if chars.len() > 64 {
         format!("…{}", chars[chars.len() - 63..].iter().collect::<String>())

@@ -10,6 +10,10 @@ Which checkout is using port 3000? Which one started that Redis container? workt
 
 Use the desktop app for an overview across projects, or use `wttrim` in the terminal.
 
+<p align="center">
+  <img src="docs/images/monitor.png" width="900" alt="worktreeTrim Monitor view: CPU history and memory by worktree, the Compose containers of the selected checkout, and its processes grouped into stacks">
+</p>
+
 ## What you can do
 
 | | |
@@ -18,6 +22,20 @@ Use the desktop app for an overview across projects, or use `wttrim` in the term
 | **Inspect containers** | See Docker-reported memory for Compose services by checkout, separately from host process memory. |
 | **Compare snapshots** | Save a baseline and see which processes, containers, and checkouts changed since your last look. |
 | **Trim** | Review a stop before sending it. Preview the size of a linked checkout and see what blocks removal. |
+
+## Screenshots
+
+The screenshots show a demo workspace with sample repositories.
+
+| Trim | Review before stopping |
+| --- | --- |
+| <img src="docs/images/trim.png" alt="Trim mode with one worker process marked, the marked total, and the inspector explaining what a stop returns"> | <img src="docs/images/review-stop.png" alt="Review dialog listing the marked process, its command and checkout, rechecked as ready"> |
+| Mark processes or whole stacks. The tray shows what a stop gives back. | Each target is checked again when you confirm. Nothing stops before that. |
+
+<p align="center">
+  <img src="docs/images/settings.png" width="760" alt="Settings: a watched folder chosen with the folder picker, search depth, the repositories found inside it, and the Docker option">
+  <br><sub>Settings: choose folders with the system folder picker. worktreeTrim finds the repositories inside them.</sub>
+</p>
 
 ## Try the desktop app
 
@@ -31,10 +49,12 @@ cd worktreeTrim
 cargo run --locked -p wttrim-desktop
 ```
 
-1. Open **Settings**. On macOS, you can also press **⌘,**.
+1. Click **Settings** in the top bar. On macOS, you can also press **⌘,**.
 2. Click **Browse folders…**. Select a Git checkout or a parent folder that contains several projects.
 3. Review **Repositories found**. Use **Exclude** for entries you do not want to watch.
 4. Click **Save and watch**. Select a worktree in the sidebar to inspect it.
+
+In the desktop app, use **↑/↓** to select a process and **⇧↑/⇧↓** to select a worktree. Press **/** to filter, or type `:3000` and press Enter to find the owner of a port. Press **T** to switch to Trim, **Space** to mark, and **S** to review the stop.
 
 To watch one repository for the current session, pass its path:
 

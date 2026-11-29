@@ -183,6 +183,16 @@ pub fn short_command(cmd: &str) -> String {
     s
 }
 
+/// A path for display, with the home folder shortened to `~`.
+pub fn home_path(p: &Path) -> String {
+    match std::env::var_os("HOME").map(PathBuf::from) {
+        Some(home) if p.starts_with(&home) => {
+            format!("~/{}", p.strip_prefix(&home).unwrap_or(p).display())
+        }
+        _ => p.display().to_string(),
+    }
+}
+
 // ---------- small components ----------
 
 pub fn label(t: &Theme, s: &str) -> Div {
@@ -402,6 +412,12 @@ impl Render for Monitor {
             .text_size(px(13.))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
+            // Clicking rows or buttons must not leave the window without
+            // keyboard focus, or shortcuts such as S and T stop working.
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|v, _, window, _| window.focus(&v.focus)),
+            )
             .on_action(cx.listener(|v, _: &OpenSettings, _, cx| v.open_settings(cx)))
             .child(bar)
             .when_some(self.notice.clone(), |d, n| {
@@ -1300,9 +1316,7 @@ impl Monitor {
                         })
                         .child(format!("{:.1}%", self.cpu(r)))
                         .child(format!("{n} proc"))
-                        .when(cs > 0, |d| {
-                            d.child(format!("{cs} ctr {}", mib(self.docker_mem(r))))
-                        }),
+                        .when(cs > 0, |d| d.child(format!("{cs} ctr"))),
                 )
                 .when(self.is_removed(r), |d| {
                     d.child(
@@ -1472,11 +1486,7 @@ impl Monitor {
                         )
                     }),
             )
-            .child(
-                mono(12.)
-                    .text_color(t.dim)
-                    .child(root.display().to_string()),
-            )
+            .child(mono(12.).text_color(t.dim).child(home_path(&root)))
             .child(
                 div()
                     .flex()
@@ -1751,7 +1761,7 @@ impl Monitor {
                                 d.display().to_string()
                             }
                         })
-                        .unwrap_or_else(|_| p.cwd.display().to_string());
+                        .unwrap_or_else(|_| home_path(&p.cwd));
                     let cmd = self.commands.get(&id).cloned().unwrap_or_default();
                     let stop = trim.then(|| match markable(p) {
                         Ok(()) => div()
@@ -1949,7 +1959,7 @@ impl Monitor {
                     d.display().to_string()
                 }
             })
-            .unwrap_or_else(|_| p.cwd.display().to_string());
+            .unwrap_or_else(|_| home_path(&p.cwd));
         let track = self.tracks.get(&id);
         let (avg, peak) = track.map_or((0., 0.), |t| {
             (
