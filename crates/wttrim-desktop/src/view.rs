@@ -672,7 +672,7 @@ impl Monitor {
                     .cursor_pointer()
                     .text_color(dim)
                     .hover(move |s| s.text_color(ink))
-                    .child(format!("{repo_name} · {count} worktrees ▾"))
+                    .child(format!("{repo_name} · {count} worktrees"))
                     .on_click(cx.listener(|v, _, _, cx| v.open_settings(cx))),
             )
             .child(seg(
@@ -684,6 +684,10 @@ impl Monitor {
                 |v, m, _| v.set_mode(m),
             ))
             .child(search)
+            .child(
+                btn(t, "open-settings", "Settings", Btn::Plain, true)
+                    .on_click(cx.listener(|v, _, _, cx| v.open_settings(cx))),
+            )
             .child(
                 div()
                     .flex_shrink_0()

@@ -2,23 +2,56 @@ use super::*;
 use crate::settings::{MAX_DEPTH, Settings};
 use crate::theme::Theme;
 use crate::view::{Btn, btn, checkbox, label, link, mono};
+use std::path::Path;
+
+/// Home as `~`, and long paths shortened from the front so the
+/// distinguishing end stays visible.
+fn show_path(p: &Path) -> String {
+    let text = match std::env::var_os("HOME").map(PathBuf::from) {
+        Some(home) if p.starts_with(&home) => {
+            format!("~/{}", p.strip_prefix(&home).unwrap_or(p).display())
+        }
+        _ => p.display().to_string(),
+    };
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() > 64 {
+        format!("…{}", chars[chars.len() - 63..].iter().collect::<String>())
+    } else {
+        text
+    }
+}
+
+/// A found repository relative to the watched folder that contains it.
+fn show_found(p: &Path, locations: &[PathBuf]) -> String {
+    locations
+        .iter()
+        .filter(|l| p.starts_with(l) && p != l.as_path())
+        .max_by_key(|l| l.components().count())
+        .and_then(|l| p.strip_prefix(l).ok())
+        .map(|rel| rel.display().to_string())
+        .unwrap_or_else(|| show_path(p))
+}
 
 pub struct Draft {
     pub settings: Settings,
     /// `None` while discovery runs for the current draft.
     pub found: Option<Vec<PathBuf>>,
     scan: u64,
+    browsing: bool,
+    error: Option<String>,
 }
 
 impl Monitor {
     pub fn open_settings(&mut self, cx: &mut Context<Self>) {
-        if self.review.is_some() {
+        if self.review.is_some() || self.settings_draft.is_some() {
             return;
         }
         self.settings_draft = Some(Draft {
             settings: self.settings.clone(),
             found: None,
             scan: 0,
+            browsing: false,
+            error: None,
         });
         self.rescan(cx);
         cx.notify();
@@ -32,6 +65,7 @@ impl Monitor {
         d.found = None;
         let scan = d.scan;
         let settings = d.settings.clone();
+        let requested = settings.clone();
         cx.spawn(async move |this, cx| {
             let found = cx
                 .background_spawn(async move { settings.repositories() })
@@ -39,6 +73,9 @@ impl Monitor {
             let _ = this.update(cx, |v, cx| {
                 if let Some(d) = &mut v.settings_draft
                     && d.scan == scan
+                    && d.settings.locations == requested.locations
+                    && d.settings.excluded == requested.excluded
+                    && d.settings.depth == requested.depth
                 {
                     d.found = Some(found);
                     cx.notify();
@@ -56,44 +93,68 @@ impl Monitor {
         cx.notify();
     }
 
-    fn add_location(&mut self, cx: &mut Context<Self>) {
+    fn browse_location(&mut self, replace: Option<PathBuf>, cx: &mut Context<Self>) {
+        let Some(draft) = &mut self.settings_draft else {
+            return;
+        };
+        if draft.browsing {
+            return;
+        }
+        draft.browsing = true;
+        draft.error = None;
         let paths = cx.prompt_for_paths(PathPromptOptions {
             files: false,
             directories: true,
-            multiple: true,
-            prompt: Some("Watch".into()),
+            multiple: replace.is_none(),
+            prompt: Some("Select Folder".into()),
         });
+        cx.notify();
         cx.spawn(async move |this, cx| {
             let result = paths.await;
-            let _ = this.update(cx, |v, cx| match result {
-                Ok(Ok(Some(paths))) => v.edit_draft(cx, |s| {
-                    for p in paths {
-                        let p = p.canonicalize().unwrap_or(p);
-                        if !s.locations.contains(&p) {
-                            s.locations.push(p);
-                        }
-                    }
-                }),
-                Ok(Err(e)) => {
-                    v.notice = Some(format!("Unable to open folder picker: {e}"));
-                    cx.notify();
+            let _ = this.update(cx, |v, cx| {
+                let Some(draft) = &mut v.settings_draft else {
+                    return;
+                };
+                if !draft.browsing {
+                    return;
                 }
-                _ => {}
+                draft.browsing = false;
+                match result {
+                    Ok(Ok(Some(paths))) if !paths.is_empty() => v.edit_draft(cx, |s| {
+                        if let Some(old) = replace {
+                            s.locations.retain(|p| *p != old);
+                        }
+                        for p in paths {
+                            let p = p.canonicalize().unwrap_or(p);
+                            if !s.locations.contains(&p) {
+                                s.locations.push(p);
+                            }
+                        }
+                    }),
+                    Ok(Err(e)) => {
+                        draft.error = Some(format!("Could not open the folder picker: {e}"));
+                    }
+                    _ => {}
+                }
+                cx.notify();
             });
         })
         .detach();
     }
 
     fn save_settings(&mut self, cx: &mut Context<Self>) {
-        let Some(d) = self.settings_draft.take() else {
+        let Some(d) = &mut self.settings_draft else {
             return;
         };
-        self.settings = d.settings;
-        if let Err(e) = self.settings.save() {
-            self.notice = Some(format!(
-                "Settings apply to this session but could not be saved: {e}"
-            ));
+        if d.browsing {
+            return;
         }
+        if let Err(e) = d.settings.save() {
+            d.error = Some(format!("Could not save settings: {e}"));
+            cx.notify();
+            return;
+        }
+        self.settings = d.settings.clone();
         self.override_repo = None;
         self.reload(cx);
         cx.notify();
@@ -113,31 +174,68 @@ impl Monitor {
                 .bg(t.bg)
         };
 
-        let locations = section("Watched locations")
-            .child(div().text_color(t.dim).child(
-                "Add single repositories, or parent folders such as ~/Documents/GitHub. Folders are searched for Git repositories; symlinks are not followed and only folders you add are read.",
-            ))
-            .when(s.locations.is_empty(), |d| d.child(div().text_color(t.stale).child("Nothing added yet.")))
+        let browse = btn(t, "browse", "Browse folders…", Btn::Primary, !d.browsing)
+            .when(!d.browsing, |button| {
+                button.on_click(cx.listener(|v, _, _, cx| v.browse_location(None, cx)))
+            });
+        let locations = div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(label(t, "Watched locations"))
+                    .child(browse),
+            )
+            .child(
+                div()
+                    .text_color(t.dim)
+                    .child("Choose a Git repository or a folder that contains several projects."),
+            )
+            .when(s.locations.is_empty(), |d| {
+                d.child(row().text_color(t.dim).child("No folders selected yet."))
+            })
             .children(s.locations.iter().enumerate().map(|(i, p)| {
                 let target = p.clone();
+                let replace = p.clone();
                 row()
-                    .child(mono(12.).flex_1().min_w_0().truncate().child(p.display().to_string()))
-                    .child(div().text_size(px(12.)).text_color(t.dim).child(if p.join(".git").exists() {
-                        "repository"
-                    } else {
-                        "folder"
-                    }))
-                    .child(link(t, ("rm-loc", i), "Remove").on_click(cx.listener(move |v, _, _, cx| {
-                        let target = target.clone();
-                        v.edit_draft(cx, |s| s.locations.retain(|l| *l != target));
-                    })))
-            }))
-            .child(
-                div().flex().child(
-                    btn(t, "add-loc", "Add folder or repository…", Btn::Plain, true)
-                        .on_click(cx.listener(|v, _, _, cx| v.add_location(cx))),
-                ),
-            );
+                    .rounded(px(5.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div().font_weight(FontWeight::SEMIBOLD).truncate().child(
+                                    p.file_name()
+                                        .unwrap_or(p.as_os_str())
+                                        .to_string_lossy()
+                                        .into_owned(),
+                                ),
+                            )
+                            .child(mono(11.).text_color(t.dim).truncate().child(show_path(p))),
+                    )
+                    .child(
+                        btn(t, ("change-loc", i), "Change…", Btn::Plain, !d.browsing).when(
+                            !d.browsing,
+                            |button| {
+                                button.on_click(cx.listener(move |v, _, _, cx| {
+                                    v.browse_location(Some(replace.clone()), cx)
+                                }))
+                            },
+                        ),
+                    )
+                    .child(link(t, ("rm-loc", i), "Remove").on_click(cx.listener(
+                        move |v, _, _, cx| {
+                            let target = target.clone();
+                            v.edit_draft(cx, |s| s.locations.retain(|l| *l != target));
+                        },
+                    )))
+            }));
 
         let depth = s.depth;
         let depth_row = section("Search depth").child(
@@ -200,7 +298,7 @@ impl Monitor {
                                         .flex_1()
                                         .min_w_0()
                                         .truncate()
-                                        .child(p.display().to_string()),
+                                        .child(show_found(p, &s.locations)),
                                 )
                                 .child(link(t, ("exclude", i), "Exclude").on_click(cx.listener(
                                     move |v, _, _, cx| {
@@ -222,7 +320,7 @@ impl Monitor {
                             .min_w_0()
                             .truncate()
                             .text_color(t.dim)
-                            .child(p.display().to_string()),
+                            .child(show_found(p, &s.locations)),
                     )
                     .child(link(t, ("include", i), "Include").on_click(cx.listener(
                         move |v, _, _, cx| {
@@ -258,7 +356,7 @@ impl Monitor {
             ))
         });
 
-        let can_save = !s.locations.is_empty();
+        let can_save = !d.browsing;
         div()
             .absolute()
             .inset_0()
@@ -272,7 +370,6 @@ impl Monitor {
                     .id("settings")
                     .w(px(680.))
                     .max_h(relative(0.88))
-                    .overflow_y_scroll()
                     .bg(t.raise)
                     .rounded(px(8.))
                     .p(px(22.))
@@ -281,19 +378,34 @@ impl Monitor {
                     .gap(px(18.))
                     .child(
                         div()
-                            .text_size(px(16.))
+                            .text_size(px(20.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child("Settings"),
                     )
-                    .children(note)
-                    .child(locations)
-                    .child(depth_row)
-                    .child(found)
-                    .children(excluded)
-                    .child(docker_row)
+                    .child(
+                        div()
+                            .id("settings-body")
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .flex()
+                            .flex_col()
+                            .gap(px(16.))
+                            .children(note)
+                            .child(locations.flex_shrink_0())
+                            .child(depth_row.flex_shrink_0())
+                            .child(found.flex_shrink_0())
+                            .children(excluded.map(|section| section.flex_shrink_0()))
+                            .child(docker_row.flex_shrink_0()),
+                    )
+                    .children(
+                        d.error
+                            .as_ref()
+                            .map(|error| div().text_color(t.stale).child(error.clone())),
+                    )
                     .child(
                         div()
                             .flex()
+                            .flex_shrink_0()
                             .justify_between()
                             .items_center()
                             .child(
