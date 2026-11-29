@@ -6,6 +6,8 @@
 
 <p align="center"><strong>See what each Git worktree is running. Reclaim resources when you are done.</strong></p>
 
+<p align="center"><a href="https://github.com/ddxkalin/worktreeTrim/releases/latest">Download the latest release</a></p>
+
 Which checkout is using port 3000? Which one started that Redis container? worktreeTrim puts processes, ports, and Docker memory next to the checkout they belong to.
 
 Use the desktop app for an overview across projects, or use `wttrim` in the terminal.
@@ -39,7 +41,9 @@ The screenshots show a demo workspace with sample repositories.
 
 ## Try the desktop app
 
-**Status:** Build from source. The macOS desktop app has had local walkthroughs. Linux ARM64 has an X11 startup check. Windows desktop validation is pending.
+**Downloads:** The [latest release](https://github.com/ddxkalin/worktreeTrim/releases/latest) includes desktop and terminal builds for Apple silicon Macs and Linux ARM64. The macOS bundle is not notarized. Linux ARM64 passed an X11 startup check. Windows desktop validation is pending.
+
+### Build from source
 
 Install [stable Rust](https://rustup.rs/) and [Git](https://git-scm.com/). The container view requires the Docker CLI and a local Docker engine.
 
