@@ -6,11 +6,54 @@
 
 <p align="center"><strong>See what each Git worktree is running. Reclaim resources when you are done.</strong></p>
 
-<p align="center"><a href="https://github.com/ddxkalin/worktreeTrim/releases/latest">Download the latest release</a></p>
+<p align="center"><a href="#install-wttrim">Install wttrim</a> · <a href="#get-the-desktop-app">Get the desktop app</a></p>
 
 Which checkout is using port 3000? Which one started that Redis container? worktreeTrim puts processes, ports, and Docker memory next to the checkout they belong to.
 
 Use the desktop app for an overview across projects, or use `wttrim` in the terminal.
+
+## Install `wttrim`
+
+### Get the refreshed terminal UI
+
+Install [stable Rust and Cargo](https://rustup.rs/) and [Git](https://git-scm.com/). From any directory, run:
+
+```sh
+cargo install --locked --git https://github.com/ddxkalin/worktreeTrim.git --branch main wttrim
+```
+
+From a checkout of this project, you can also install the local source with `cargo install --locked --path crates/wttrim-cli`.
+
+Cargo normally installs `wttrim` in `$HOME/.cargo/bin` (`%USERPROFILE%\.cargo\bin` on Windows). If the shell cannot find `wttrim`, add that directory to your `PATH`. To refresh an existing Cargo installation, run the install command again with `--force`.
+
+```sh
+wttrim --version
+wttrim                           # Inside a Git checkout
+wttrim --repo /path/to/checkout  # From anywhere
+```
+
+Git must be on `PATH` at runtime. The container view also needs the Docker CLI and a local Docker engine.
+
+### Use a packaged binary
+
+The [v0.1.0 release](https://github.com/ddxkalin/worktreeTrim/releases/tag/v0.1.0) predates the terminal refresh. Use the Git install above for the current terminal UI.
+
+| Platform | Terminal archive | Desktop archive |
+| --- | --- | --- |
+| macOS (Apple silicon) | [tar.gz](https://github.com/ddxkalin/worktreeTrim/releases/download/v0.1.0/wttrim-0.1.0-aarch64-apple-darwin.tar.gz) | [App ZIP](https://github.com/ddxkalin/worktreeTrim/releases/download/v0.1.0/worktreeTrim-0.1.0-macos-arm64.zip) |
+| Linux (ARM64, glibc) | [tar.gz](https://github.com/ddxkalin/worktreeTrim/releases/download/v0.1.0/wttrim-0.1.0-aarch64-unknown-linux-gnu.tar.gz) | [tar.gz](https://github.com/ddxkalin/worktreeTrim/releases/download/v0.1.0/wttrim-desktop-0.1.0-aarch64-unknown-linux-gnu.tar.gz) |
+
+Compare your download with [SHA256SUMS.txt](https://github.com/ddxkalin/worktreeTrim/releases/download/v0.1.0/SHA256SUMS.txt).
+To install the terminal binary, extract the archive. Then run these commands from the extracted directory:
+
+```sh
+install -d "$HOME/.local/bin"
+install -m 755 wttrim "$HOME/.local/bin/wttrim"
+export PATH="$HOME/.local/bin:$PATH"
+wttrim --version
+```
+
+The `export` applies to the current shell. Add it to your shell startup file to keep `wttrim` on `PATH` in new terminals.
 
 <p align="center">
   <img src="docs/images/monitor.png" width="900" alt="worktreeTrim Monitor view: CPU history and memory by worktree, the Compose containers of the selected checkout, and its processes grouped into stacks">
@@ -39,9 +82,11 @@ The screenshots show a demo workspace with sample repositories.
   <br><sub>Settings: choose folders with the system folder picker. worktreeTrim finds the repositories inside them.</sub>
 </p>
 
-## Try the desktop app
+## Get the desktop app
 
-**Downloads:** The [latest release](https://github.com/ddxkalin/worktreeTrim/releases/latest) includes desktop and terminal builds for Apple silicon Macs and Linux ARM64. The macOS bundle is not notarized. Linux ARM64 passed an X11 startup check. Windows desktop validation is pending.
+- **macOS:** Extract the App ZIP. Move `worktreeTrim.app` to Applications. Then open it. Gatekeeper can block the first launch because the app is not notarized.
+- **Linux ARM64:** Extract the desktop archive and run `./wttrim-desktop` from a graphical session. The package passed an X11 startup check on Debian ARM64.
+- **Windows:** There is no packaged desktop download yet. The Windows CI workflow builds the app and runs Docker resource checks.
 
 ### Build from source
 
@@ -78,12 +123,7 @@ The local bundle is not notarized.
 
 ## Use the terminal
 
-```sh
-cargo install --locked --path crates/wttrim-cli
-wttrim --repo /path/to/repo
-```
-
-The terminal UI starts in **Monitor**, with a worktree list, workload table, and inspector. In a narrow terminal, press **`1`**, **`2`**, or **`3`** to switch panes.
+The terminal UI starts in read-only **Monitor**. At 112 columns or more, it shows the worktree list, workload table, and inspector together. In a narrower terminal, press **`1`**, **`2`**, or **`3`** to switch panes.
 
 | Keys | Action |
 | --- | --- |
