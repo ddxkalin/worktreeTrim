@@ -83,7 +83,18 @@ cargo install --locked --path crates/wttrim-cli
 wttrim --repo /path/to/repo
 ```
 
-In the terminal UI, use **↑/↓** to move and **Enter** to expand a worktree or inspect a process. Press **`p`** for ports or **`d`** for Docker memory. Press **Space** to mark targets, then **`s`** to review the stop.
+The terminal UI starts in **Monitor**, with a worktree list, workload table, and inspector. In a narrow terminal, press **`1`**, **`2`**, or **`3`** to switch panes.
+
+| Keys | Action |
+| --- | --- |
+| **↑/↓**, **Tab**, **Enter** | Move, change pane focus, or open the selection |
+| **`/`**, **`a`** | Filter worktrees, or show and hide quiet worktrees |
+| **`/:3000`** then **Enter** | Find a visible listener on TCP port 3000 |
+| **`w`**, **`d`**, **`c`** | Show processes, sample Docker memory, or compare with a saved baseline |
+| **`p`** | Read visible TCP ports |
+| **`t`**, **Space**, **`s`** | Switch to Trim, mark a process, and review the marked targets |
+
+Docker memory is sampled on demand. Use `wttrim changes --save` to create the baseline the terminal UI compares against.
 
 | Command | What it shows |
 | --- | --- |

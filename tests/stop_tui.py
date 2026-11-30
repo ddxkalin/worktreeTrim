@@ -27,6 +27,7 @@ def start_terminal(binary, main, cleanup):
         cleanup.callback(terminal.close, force=True)
         read = lambda: terminal.read(65536).encode()
         write = terminal.write
+        resize = terminal.setwinsize
     else:
         import fcntl
         import pty
@@ -38,7 +39,10 @@ def start_terminal(binary, main, cleanup):
             os.execv(binary, args)
         cleanup.callback(os.waitpid, pid, 0)
         cleanup.callback(os.close, fd)
-        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 160, 0, 0))
+        def resize(height, width):
+            fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", height, width, 0, 0))
+
+        resize(40, 160)
         read = lambda: os.read(fd, 65536)
         write = lambda text: os.write(fd, text.encode())
 
@@ -58,7 +62,7 @@ def start_terminal(binary, main, cleanup):
             chunks.put(None)
 
     threading.Thread(target=drain, daemon=True).start()
-    return write, chunks
+    return write, chunks, resize
 
 
 def screen_until(chunks, expected):
@@ -95,12 +99,15 @@ def check(binary):
             cleanup.callback(proc.terminate)
             listeners.append((proc, int(proc.stdout.readline())))
 
-        write, chunks = start_terminal(binary, main, cleanup)
+        write, chunks, resize = start_terminal(binary, main, cleanup)
         screen_until(chunks, b"a-main")
-        write("\rj js")  # expand, mark first, select second; preview marks only
+        write("\r s")  # Monitor must ignore mark and stop.
+        screen_until(chunks, b"Monitorisread-only.")
+        assert all(proc.poll() is None for proc, _ in listeners)
+        write("t js")  # enter Trim, mark first, select second; preview marks only
         screen_until(chunks, b"Reviewstoptargets")
         write("n")
-        screen_until(chunks, b"worktreeTrim")
+        screen_until(chunks, b"Reviewclosed.Nostopsent.")
         for proc, port in listeners:
             assert proc.poll() is None
             socket.create_connection(("127.0.0.1", port), 1).close()
@@ -119,8 +126,21 @@ def check(binary):
             raise AssertionError(f"Live target {remaining.pid} remained; TUI: {result_screen}") from error
         assert code == 1 if os.name == "nt" else code < 0, code
         socket.create_connection(("127.0.0.1", listeners[2][1]), 1).close()
-        write("\rq")
-        print("Cancel preserved all listeners; confirm stopped only the selected live listener.")
+        write("\r")
+        screen_until(chunks, b"Stopreviewcompleted.")
+        resize(24, 76)
+        write("1/does-not-match\r")
+        screen_until(chunks, b"Noworktreesmatch")
+        write("\x1b")
+        screen_until(chunks, b"b-other")
+        write(f"/:{listeners[2][1]}\r")
+        screen_until(chunks, f"TCP:{listeners[2][1]}".encode())
+        write("3\r")
+        screen_until(chunks, b"MatchedCWDinsidecheckout")
+        resize(40, 160)
+        screen_until(chunks, b"CPUHISTORY")
+        write("q")
+        print("Monitor, narrow navigation, port jump, resize and reviewed stop isolation passed.")
 
 
 if __name__ == "__main__":
