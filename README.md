@@ -173,6 +173,8 @@ The app icon masters are in [`assets/icon/`](assets/icon/). To regenerate the pl
 
 ### Website
 
+The [current Vercel deployment](https://temporary-turbo-agate-5ddkjwy-msz70ybh8-anon-delta-flame.vercel.app/) requires Vercel sign-in.
+
 The static website lives in [`site/`](site/). From the repository root, build and preview it with Node.js and Python:
 
 ```sh
