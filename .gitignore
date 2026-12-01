@@ -1,4 +1,6 @@
 /target/
+/site/dist/
+/.vercel/
 
 # Internal project plans, source notes, measurements and agent instructions
 /wiki/

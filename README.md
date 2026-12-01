@@ -170,3 +170,14 @@ python3 tests/platform_inventory.py target/debug/wttrim
 The [Windows validation workflow](.github/workflows/windows-validation.yml) covers the terminal app. The [desktop workflow](.github/workflows/desktop-windows.yml) builds the Windows app and runs Docker resource checks.
 
 The app icon masters are in [`assets/icon/`](assets/icon/). To regenerate the platform files, run `python3 tools/render_icon.py`.
+
+### Website
+
+The static website lives in [`site/`](site/). From the repository root, build and preview it with Node.js and Python:
+
+```sh
+node site/build.mjs
+python3 -m http.server 8000 --bind 127.0.0.1 --directory site/dist
+```
+
+Open `http://127.0.0.1:8000`. For Vercel, import this repository and keep the project root at the repository root. [`vercel.json`](vercel.json) builds the site without installing dependencies. Release archives stay on GitHub Releases. Update the download links and version notes in [`site/index.html`](site/index.html) when a new release is ready.

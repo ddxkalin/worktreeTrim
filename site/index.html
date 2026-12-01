@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b1a">
+  <meta name="description" content="See which Git worktree owns a process, port, or Docker Compose service. Monitor and reclaim local resources from the desktop or terminal.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="worktreeTrim — See what each Git worktree is running">
+  <meta property="og:description" content="Find the checkout behind a process, port, or Docker Compose service. Then decide what to stop.">
+  <title>worktreeTrim — See what each Git worktree is running</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="copy.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="header">
+    <div class="wrap header-inner">
+      <a class="brand" href="./">
+        <img src="icon.svg" width="32" height="32" alt="">
+        worktreeTrim
+      </a>
+      <nav aria-label="Main navigation">
+        <a href="#workflow">Workflow</a>
+        <a href="#install">Install</a>
+        <a href="https://github.com/ddxkalin/worktreeTrim">GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="wrap hero" aria-labelledby="headline">
+      <div class="hero-copy">
+        <p class="label"><span class="dot"></span> Local tools for Git worktrees</p>
+        <h1 id="headline">See what each Git worktree is <em>running.</em></h1>
+        <p class="intro">Which checkout owns that port? What’s still using memory? Follow processes and Docker Compose services back to their worktrees, then decide what to stop.</p>
+        <div class="actions">
+          <a class="button primary" href="#desktop">Download desktop <span aria-hidden="true">↓</span></a>
+          <a class="button secondary" href="#terminal">Install <code>wttrim</code> <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+      <figure class="monitor">
+        <div class="monitor-label label"><span><span class="dot"></span> Desktop / Monitor</span><span>Sample workspace</span></div>
+        <img class="screen" src="monitor.png" width="1568" height="906" fetchpriority="high" alt="The Monitor view shows CPU and memory by worktree, with acme-api selected and its processes and Compose services listed.">
+        <figcaption class="trace">
+          <span class="trace-label label">Trace a listener</span>
+          <ol aria-label="Example: from TCP listener to its worktree">
+            <li><code>:18000</code></li>
+            <li><code>ruby dev-server</code></li>
+            <li><code>acme-api</code></li>
+          </ol>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section class="wrap section" id="workflow" aria-labelledby="workflow-title">
+      <div class="section-heading">
+        <p class="label">Monitor</p>
+        <h2 id="workflow-title">See where the resources went.</h2>
+      </div>
+      <div class="features">
+        <article>
+          <p class="label feature-tag">Processes / TCP</p>
+          <h3>Find the owner of a port.</h3>
+          <p>Look up a visible TCP listener and see its command, working directory, and checkout. Track CPU and resident memory by worktree.</p>
+        </article>
+        <article>
+          <p class="label feature-tag">Docker Compose</p>
+          <h3>See containers by checkout.</h3>
+          <p>Find Compose services by their working directory. Docker-reported memory stays separate from host process memory.</p>
+        </article>
+        <article>
+          <p class="label feature-tag">Since last look</p>
+          <h3>Pick up where you left off.</h3>
+          <p>Save a baseline and see which processes, containers, and checkouts changed since your last look.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="wrap section trim" aria-labelledby="trim-title">
+      <div class="section-heading">
+        <p class="label trim-label">Trim</p>
+        <h2 id="trim-title">Review what stops before it stops.</h2>
+        <p>Mark a process or a whole stack and review the targets. worktreeTrim checks them again when you confirm. You can also preview a linked checkout’s size and see what blocks its removal.</p>
+      </div>
+      <figure>
+        <img class="screen" src="review-stop.png" width="1568" height="906" loading="lazy" decoding="async" alt="The Review stop dialog lists the marked worker process, its command, and its checkout before confirmation.">
+        <figcaption class="image-caption label">Desktop / Review stop</figcaption>
+      </figure>
+    </section>
+
+    <section class="wrap section" id="install" aria-labelledby="install-title">
+      <div class="section-heading">
+        <p class="label">Install</p>
+        <h2 id="install-title">Get worktreeTrim.</h2>
+      </div>
+      <div class="install-grid">
+        <article class="install-panel" id="desktop">
+          <div class="panel-top"><h3>Desktop app</h3><span class="version label">v0.1.0</span></div>
+          <ul class="downloads">
+            <li>
+              <a href="https://github.com/ddxkalin/worktreeTrim/releases/download/v0.1.0/worktreeTrim-0.1.0-macos-arm64.zip">
+                <span>macOS <small>Apple silicon</small></span><span class="label file-type">ZIP ↓</span>
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/ddxkalin/worktreeTrim/releases/download/v0.1.0/wttrim-desktop-0.1.0-aarch64-unknown-linux-gnu.tar.gz">
+                <span>Linux <small>ARM64 · glibc</small></span><span class="label file-type">TAR.GZ ↓</span>
+              </a>
+            </li>
+          </ul>
+          <p class="note">The macOS build is not notarized. There’s no packaged Windows desktop download yet.</p>
+          <div class="text-links">
+            <a href="https://github.com/ddxkalin/worktreeTrim/releases/download/v0.1.0/SHA256SUMS.txt">SHA-256 checksums</a>
+            <a href="https://github.com/ddxkalin/worktreeTrim#get-the-desktop-app">Desktop setup guide</a>
+          </div>
+        </article>
+        <article class="install-panel" id="terminal">
+          <div class="panel-top"><h3>Terminal app</h3><span class="version label">wttrim</span></div>
+          <p>Install the current terminal UI with <a href="https://rustup.rs/">stable Rust and Cargo</a> and Git:</p>
+          <div class="command">
+            <code id="cargo-command">cargo install --locked --git https://github.com/ddxkalin/worktreeTrim.git --branch main wttrim</code>
+            <button type="button" class="copy" hidden>Copy</button>
+          </div>
+          <p class="note">Run <code>wttrim</code> from a Git checkout. The <a href="https://github.com/ddxkalin/worktreeTrim/releases/tag/v0.1.0">v0.1.0 archives</a> predate the terminal UI refresh.</p>
+          <p class="copy-status" role="status"></p>
+          <div class="text-links">
+            <a href="https://github.com/ddxkalin/worktreeTrim#use-the-terminal">Terminal commands and shortcuts</a>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <a class="brand" href="./"><img src="icon.svg" width="28" height="28" alt="">worktreeTrim</a>
+      <p>For the worktrees you have open.</p>
+      <nav aria-label="Project links">
+        <a href="https://github.com/ddxkalin/worktreeTrim/releases">Releases</a>
+        <a href="https://github.com/ddxkalin/worktreeTrim">GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
