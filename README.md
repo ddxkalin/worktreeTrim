@@ -6,7 +6,7 @@
 
 <p align="center"><strong>See what each Git worktree is running. Reclaim resources when you are done.</strong></p>
 
-<p align="center"><a href="#install-wttrim">Install wttrim</a> · <a href="#get-the-desktop-app">Get the desktop app</a></p>
+<p align="center"><a href="https://worktreetrim.vercel.app/">Website</a> · <a href="#install-wttrim">Install wttrim</a> · <a href="#get-the-desktop-app">Get the desktop app</a></p>
 
 Which checkout is using port 3000? Which one started that Redis container? worktreeTrim puts processes, ports, and Docker memory next to the checkout they belong to.
 
@@ -173,7 +173,7 @@ The app icon masters are in [`assets/icon/`](assets/icon/). To regenerate the pl
 
 ### Website
 
-The [current Vercel deployment](https://temporary-turbo-agate-5ddkjwy-msz70ybh8-anon-delta-flame.vercel.app/) requires Vercel sign-in.
+The production site is [worktreetrim.vercel.app](https://worktreetrim.vercel.app/).
 
 The static website lives in [`site/`](site/). From the repository root, build and preview it with Node.js and Python:
 
